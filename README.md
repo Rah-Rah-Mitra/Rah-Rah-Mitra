@@ -9,9 +9,9 @@
 </p>
 
 <p align="center">
-  <img src="assets/contribution-3d.svg?v=1c33f41de960" width="100%" alt="3D contribution graph" />
+  <img src="assets/contribution-3d.svg?v=99e53687eac7" width="100%" alt="3D contribution graph" />
 </p>
 
 <p align="center">
-  <img src="assets/github-stats.svg?v=c1570e334e38" width="100%" alt="Custom GitHub profile insights with geometric animation" />
+  <img src="assets/github-stats.svg?v=829d1fbd3009" width="100%" alt="Custom GitHub profile insights with geometric animation" />
 </p>
