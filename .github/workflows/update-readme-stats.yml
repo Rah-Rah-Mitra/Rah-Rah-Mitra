@@ -1,49 +1,46 @@
-name: Update custom README stats
+name: Refresh README
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: '7/10 * * * *'
+    # Every 3 hours. A 10-minute schedule only ever ran 4 or 5 times a day: GitHub drops the excess.
+    - cron: '23 */3 * * *'
+  push:
+    branches: [main]
+    paths: ['scripts/**', '.github/workflows/update-readme-stats.yml']
 
 permissions:
   contents: write
 
 concurrency:
   group: readme-profile-refresh
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  generate:
+  refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
         with:
-          python-version: '3.11'
+          fetch-depth: 0 # the build reads the log for old refresh commits
 
-      - name: Generate README profile assets
+      - name: Test
+        run: python3 -m unittest discover -s tests
+
+      - name: Build
         env:
-          GH_STATS_TOKEN: ${{ secrets.GH_ACCESS_TK_FG || github.token }}
-        run: |
-          python scripts/generate_stats_svg.py \
-            --username Rah-Rah-Mitra \
-            --output assets/github-stats.svg \
-            --token "${GH_STATS_TOKEN}"
-          python scripts/generate_contribution_3d_svg.py \
-            --username Rah-Rah-Mitra \
-            --output assets/contribution-3d.svg \
-            --token "${GH_STATS_TOKEN}"
-          python scripts/generate_readme.py \
-            --username Rah-Rah-Mitra \
-            --output README.md \
-            --token "${GH_STATS_TOKEN}"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/build.py
 
-      - name: Commit updated stats
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: 'chore(readme): refresh generated profile assets'
-          file_pattern: README.md assets/github-stats.svg assets/contribution-3d.svg
+      # Committed as Rahul, by choice, so each refresh is itself a contribution and most runs will commit.
+      # Keep this message in step with BOT_SUBJECT in scripts/github_profile_data.py: it is how the build
+      # tells refreshes from work, so that the town only grows on days with more than refreshes.
+      - name: Commit if something changed
+        run: |
+          git add README.md assets
+          git diff --cached --quiet && exit 0
+          git config user.name 'Rah-Rah-Mitra'
+          git config user.email '115509410+Rah-Rah-Mitra@users.noreply.github.com'
+          git commit -m 'chore(readme): refresh generated profile assets'
+          git push
