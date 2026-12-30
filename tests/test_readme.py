@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import re
 import subprocess
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import build  # noqa: E402
 import github_profile_data as github  # noqa: E402
+import lettering  # noqa: E402
 import world  # noqa: E402
 
 PROFILE = {"followers": 6, "repos": 18, "stars": 2}
@@ -78,13 +80,28 @@ class Artwork(unittest.TestCase):
             for path in filter(lambda p: p.endswith(".svg"), files):
                 svg = files[path]
                 ET.fromstring(svg)
-                self.assertNotRegex(svg, r"<script|<foreignObject|(href|src)=\"http|url\(http|nan")
+                self.assertNotRegex(svg, r"<script|<foreignObject|<animate|(href|src)=\"http|url\(http|nan")
                 self.assertLess(len(svg), 900_000, path)
             self.assertIn(f"{sum(days.values()):,} contributions", files["README.md"])
             self.assertIn('href="https://rahul-mitra.com"', files["README.md"])
             self.assertNotIn("vercel", "".join(files.values()).lower())
             for path in re.findall(r'src="([^?"]+)', files["README.md"]):
                 self.assertIn(path, files)
+
+    def test_links_keep_their_length_and_impossible_linkages_are_refused(self) -> None:
+        for side in (-1, 1):
+            joint = lettering.meet((0, 0), 95, (96, 7), 80, side)
+            self.assertAlmostEqual(math.dist((0, 0), joint), 95)
+            self.assertAlmostEqual(math.dist((96, 7), joint), 80)
+        with self.assertRaises(ValueError):
+            lettering.meet((0, 0), 10, (96, 0), 10, 1)
+
+    def test_every_letter_moves_and_returns_to_its_start(self) -> None:
+        name = [make("x") for make in lettering.NAME if make]
+        self.assertEqual("".join(g.__doc__[0] if g.__doc__ else "" for g in filter(None, lettering.NAME)), "RAHULMITRA")
+        for letter in name:  # Letter.move asserts that each motion closes
+            self.assertGreaterEqual(letter.count, 1)
+            self.assertIn("infinite", letter.css)
 
     def test_a_record_day_does_not_shrink_the_town(self) -> None:
         self.assertEqual([world.storeys(n) for n in (1, 9, 40, 92, 131, 9999)], [2, 4, 8, 12, 15, 16])

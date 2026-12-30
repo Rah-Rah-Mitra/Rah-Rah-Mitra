@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from datetime import date
-from pathlib import Path
 
 import theme as T
-
-MECHANISMS = json.loads((Path(__file__).parent / "mechanisms.json").read_text(encoding="utf-8"))
+from lettering import hung_name
 
 STACK = (
     ("Systems", "Rust, Tokio, Axum, SQLx, Rusqlite, Clap"),
@@ -19,44 +16,18 @@ STACK = (
     ("Tooling", "Docker / Compose, Shell, PowerShell, PlatformIO, Arduino / C++"),
 )
 
-# SMIL ignores prefers-reduced-motion, so moving drawings carry a still twin and CSS picks one.
-MOTION = ".still{display:none}@media(prefers-reduced-motion:reduce){.still{display:inline}.live{display:none}}"
-
-
 def hero() -> str:
-    # cable between two anchors; cards hang from it on spreader bars and swing a little
-    def cable(x: float) -> float:
-        t = (x - 560) / 510
-        return 78 + 4 * 26 * t * (1 - t)
-
-    cards = ""
-    for i, (key, x, dur, view) in enumerate((("EN-04", 652, 4, "55 8 210 210"), ("MT-01", 818, 5, "40 26 180 180"), ("PU-03", 984, 9, "72 12 182 184"))):
-        y, part = cable(x), MECHANISMS[key]
-        name = part["name"].replace(" indexing", "").replace(" 4:1", "").upper()
-        drawing = f'<g class="live">{part["live"].replace("DUR", f"{dur}s")}</g><g class="still">{part["still"]}</g>'
-        cards += (
-            f'<g transform="translate({x} {y:.1f})"><g class="swing" style="animation-delay:-{i * 1.7:.1f}s">'
-            f'<path d="M-22 20L0 4L22 20" fill="none" stroke="{T.N500}"/><circle r="4.5" fill="{T.PAPER}" stroke="{T.A700}" stroke-width="1.5"/><circle r="1.5" fill="{T.A700}"/>'
-            f'<path d="M-76 20h152v186h-152z" fill="{T.PAPER}" stroke="{T.INK}" stroke-opacity=".22"/><path d="M-76 178h152" stroke="{T.INK}" stroke-opacity=".16"/>'
-            f'<svg x="-72" y="24" width="144" height="150" viewBox="{view}">{drawing}</svg>'
-            f'<text x="-66" y="196" class="f">FIG. 0{i + 1} — {name}</text>{T.corners(-76, 20, 152, 186, 5)}</g></g>'
-        )
-    rope = "M560 78Q815 130 1070 78"
+    name, css = hung_name(30, 1070, 94, 24)
     body = (
-        f'<path d="M10 330.5h1080" stroke="{T.INK}" stroke-opacity=".16"/>'
-        f'<text x="40" y="96" class="k a">W / ORIGIN — POSITIONING</text><path d="M40 110.5h470" stroke="{T.INK}" stroke-opacity=".16"/>'
-        f'<text x="38" y="182" class="name">RAHUL MITRA</text>'
-        f'<text x="40" y="218" class="role">OPTIMISATION &amp; AI SYSTEMS ENGINEER</text><text x="40" y="243" class="role">ISE × CS × MATHEMATICS</text>'
-        f'<text x="40" y="282" class="k">INTELLIGENT SYSTEMS, MADE OPERATIONAL.</text>'
-        f'<path d="{rope}" fill="none" stroke="{T.A700}" stroke-width="1.5"/>'
-        f'<path d="M560 66v24M548 78h24M1070 66v24M1058 78h24" stroke="{T.N500}"/>'
-        f'<g class="live"><path d="M-8-9h16v7h-16z" fill="{T.A700}"><animateMotion dur="26s" repeatCount="indefinite" calcMode="linear" keyPoints="0.03;0.97;0.03" keyTimes="0;0.5;1" path="{rope}"/></path></g>'
-        f'{cards}<text x="26" y="349" class="k">SHEET WIN-01 · RM FIELD WORKBENCH</text><text x="1074" y="349" text-anchor="end" class="k">SINGAPORE · 1.29°N 103.85°E</text>'
+        f'<text x="40" y="76" class="k a">W / ORIGIN — POSITIONING</text>{name}'
+        f'<text x="40" y="329" class="role">OPTIMISATION &amp; AI SYSTEMS ENGINEER · ISE × CS × MATHEMATICS</text>'
+        f'<text x="1060" y="327" text-anchor="end" class="k">INTELLIGENT SYSTEMS, MADE OPERATIONAL.</text>'
+        f'<path d="M10 350.5h1080" stroke="{T.INK}" stroke-opacity=".16"/>'
+        f'<text x="26" y="369" class="k">SHEET WIN-01 · RM FIELD WORKBENCH</text><text x="1074" y="369" text-anchor="end" class="k">SINGAPORE · 1.29°N 103.85°E</text>'
     )
-    css = (MOTION + ".name{font:600 78px 'Barlow Condensed','Arial Narrow',sans-serif;fill:" + T.INK + "}"
-           ".role{font:600 23px 'Barlow Condensed','Arial Narrow',sans-serif;fill:" + T.A700 + ";letter-spacing:.02em}.f{font-size:10px;letter-spacing:.06em}"
-           ".swing{animation:sw 5.2s ease-in-out infinite alternate}@keyframes sw{from{transform:rotate(-1.4deg)}to{transform:rotate(1.4deg)}}")
-    return T.sheet(1100, 370, "Rahul Mitra", "Optimisation and AI systems engineer. Three mechanisms from the portfolio's geometry library hang from a cable.",
+    css += ".role{font:600 23px 'Barlow Condensed','Arial Narrow',sans-serif;fill:" + T.A700 + ";letter-spacing:.02em}"
+    return T.sheet(1100, 390, "Rahul Mitra", "The name RAHUL MITRA hangs from a cable, each letter a working mechanism: rack and pinion, toggle press, rack lift, "
+                   "roller chain, twin engine, five-bar linkage, lead screw, beam engine, planetary gearbox and pendulum. Optimisation and AI systems engineer.",
                    body, css, ("DOSSIER · WIN-01", "HOME / DOSSIER", "FIELD WORKBENCH"))
 
 
