@@ -4,14 +4,14 @@
 
 <p align="center">
   <a href="https://github.com/Rah-Rah-Mitra"><img src="assets/link-github.svg?v=07873c9a28c3" height="52" alt="GitHub" /></a>
-  <a href="https://rahul-mitra.vercel.app/"><img src="assets/link-portfolio.svg?v=ee46677dc18a" height="52" alt="Portfolio" /></a>
+  <a href="https://rahul-mitra.com"><img src="assets/link-portfolio.svg?v=ee46677dc18a" height="52" alt="Portfolio" /></a>
   <a href="https://www.linkedin.com/in/rahulmitra-dev/"><img src="assets/link-linkedin.svg?v=697cc4ed3207" height="52" alt="LinkedIn" /></a>
 </p>
 
 <p align="center">
-  <img src="assets/contribution-3d.svg?v=c3c295576221" width="100%" alt="3D contribution graph" />
+  <img src="assets/contribution-3d.svg?v=f0ae0c75364d" width="100%" alt="3D contribution graph" />
 </p>
 
 <p align="center">
-  <img src="assets/github-stats.svg?v=8ec225555a0f" width="100%" alt="Custom GitHub profile insights with geometric animation" />
+  <img src="assets/github-stats.svg?v=d2d5a31314df" width="100%" alt="Custom GitHub profile insights with geometric animation" />
 </p>
