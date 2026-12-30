@@ -1,338 +1,108 @@
-"""Shared GitHub profile data helpers for README asset generation."""
+"""GitHub data for the README: the public contribution calendar, the profile and its repositories.
+
+Two rules keep the numbers honest (see README history, December 2026, for what happens without them):
+
+* One source. The public calendar is what visitors see on the profile, private work included. The
+  GraphQL API answers with whatever its token may see, which was a quietly smaller number. If the
+  calendar cannot be read the build fails and the last good artwork stays up.
+* A refresh does not count as work. The workflow commits under Rahul's name, by choice, so every
+  refresh is a contribution on his calendar. The headline total includes them, as GitHub's does;
+  `bot_commits` counts them per day, and a day is only built on when it holds more than that.
+"""
 
 from __future__ import annotations
 
 import json
 import re
+import subprocess
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from collections import Counter
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any
 
-API_BASE = "https://api.github.com"
-API_VERSION = "2026-03-10"
-CONTRIB_URL = "https://github.com/users/{username}/contributions"
-GRAPHQL_URL = "https://api.github.com/graphql"
-USER_AGENT = "rah-rah-mitra-readme-generator"
-
-LEVEL_MAP = {
-    "NONE": 0,
-    "FIRST_QUARTILE": 1,
-    "SECOND_QUARTILE": 2,
-    "THIRD_QUARTILE": 3,
-    "FOURTH_QUARTILE": 4,
-}
-TD_ID_RE = re.compile(r"contribution-day-component-(?P<row>\d+)-(?P<col>\d+)")
-TOOLTIP_COUNT_RE = re.compile(r"^(?P<count>[\d,]+) contributions? on ")
+API = "https://api.github.com"
+CALENDAR = "https://github.com/users/{}/contributions"
+AGENT = {"User-Agent": "rah-rah-mitra-readme-generator"}
+# The refresh workflow's commit message. Changing it there without changing it here puts refreshes in the town.
+BOT_SUBJECT = "chore(readme): refresh generated profile assets"
 
 
-@dataclass(frozen=True)
-class ContributionCell:
-    date: str
-    level: int
-    count: int
-    col: int
-    row: int
+class _Calendar(HTMLParser):
+    """Day cells carry a date and an id; the count is in the <tool-tip> that points at the id."""
 
-
-@dataclass(frozen=True)
-class ContributionSnapshot:
-    cells: list[ContributionCell]
-    total: int
-    source: str
-
-
-class ContributionFetchError(RuntimeError):
-    """Raised when live contribution data cannot be fetched or parsed."""
-
-
-class _ContributionHTMLParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
-        self.td_cells: list[dict[str, Any]] = []
-        self.rect_cells: list[dict[str, Any]] = []
-        self._cells_by_id: dict[str, dict[str, Any]] = {}
-        self._tooltip_for: str | None = None
-        self._tooltip_text: list[str] = []
+        self.dates: dict[str, str] = {}
+        self.days: dict[str, int] = {}
+        self.tip: str | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._handle_tag(tag, attrs)
-
-    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._handle_tag(tag, attrs)
+        a = dict(attrs)
+        if tag == "td" and a.get("data-date") and a.get("id"):
+            self.dates[a["id"]] = a["data-date"]
+        elif tag == "tool-tip":
+            self.tip = self.dates.get(a.get("for") or "")
 
     def handle_data(self, data: str) -> None:
-        if self._tooltip_for is not None:
-            self._tooltip_text.append(data)
+        match = re.match(r"\s*(No|[\d,]+) contributions? on ", data)
+        if self.tip and match:
+            self.days[self.tip] = 0 if match[1] == "No" else int(match[1].replace(",", ""))
 
     def handle_endtag(self, tag: str) -> None:
-        if tag.lower() != "tool-tip" or self._tooltip_for is None:
-            return
-
-        cell = self._cells_by_id.get(self._tooltip_for)
-        if cell is not None:
-            cell["count"] = _parse_tooltip_count("".join(self._tooltip_text))
-
-        self._tooltip_for = None
-        self._tooltip_text = []
-
-    def _handle_tag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        attr = {key: value for key, value in attrs if value is not None}
-        tag = tag.lower()
-
-        if tag == "td" and "data-date" in attr and "data-level" in attr:
-            cell = self._parse_td_cell(attr)
-            if cell is not None:
-                self.td_cells.append(cell)
-                cell_id = attr.get("id")
-                if cell_id:
-                    self._cells_by_id[cell_id] = cell
-            return
-
-        if tag == "rect" and "data-date" in attr and "data-level" in attr:
-            cell = self._parse_rect_cell(attr)
-            if cell is not None:
-                self.rect_cells.append(cell)
-            return
-
         if tag == "tool-tip":
-            self._tooltip_for = attr.get("for")
-            self._tooltip_text = []
-
-    @staticmethod
-    def _parse_td_cell(attr: dict[str, str]) -> dict[str, Any] | None:
-        row: int
-        col: int
-        match = TD_ID_RE.search(attr.get("id", ""))
-        if match:
-            row = int(match.group("row"))
-            col = int(match.group("col"))
-        elif attr.get("data-ix", "").isdigit():
-            col = int(attr["data-ix"])
-            row = 0
-        else:
-            return None
-
-        return {
-            "date": attr["data-date"],
-            "level": _parse_level(attr["data-level"]),
-            "count": 0,
-            "col": col,
-            "row": row,
-        }
-
-    @staticmethod
-    def _parse_rect_cell(attr: dict[str, str]) -> dict[str, Any] | None:
-        try:
-            return {
-                "date": attr["data-date"],
-                "level": _parse_level(attr["data-level"]),
-                "count": 0,
-                "x": float(attr.get("x", "0")),
-                "y": float(attr.get("y", "0")),
-            }
-        except ValueError:
-            return None
+            self.tip = None
 
 
-def fetch_user(username: str, token: str | None = None) -> dict[str, Any]:
-    return get_json(f"{API_BASE}/users/{urllib.parse.quote(username)}", token)
-
-
-def fetch_repos(username: str, token: str | None = None) -> list[dict[str, Any]]:
-    repos: list[dict[str, Any]] = []
-    page = 1
-    while True:
-        url = (
-            f"{API_BASE}/users/{urllib.parse.quote(username)}/repos"
-            f"?type=owner&sort=updated&per_page=100&page={page}"
-        )
-        batch = get_json(url, token)
-        if not batch:
-            return repos
-        repos.extend(batch)
-        if len(batch) < 100:
-            return repos
-        page += 1
-
-
-def fetch_events(username: str, token: str | None = None) -> list[dict[str, Any]]:
-    return get_json(f"{API_BASE}/users/{urllib.parse.quote(username)}/events/public?per_page=100", token)
-
-
-def fetch_contribution_snapshot(username: str, token: str | None = None) -> ContributionSnapshot:
-    clean_token = _clean_token(token)
-    errors: list[str] = []
-
-    if clean_token:
-        try:
-            return _fetch_contributions_graphql(username, clean_token)
-        except Exception as exc:  # noqa: BLE001 - fallback to public calendar is intentional.
-            errors.append(f"GraphQL contribution fetch failed: {exc}")
-
-    try:
-        return _fetch_public_contributions(username)
-    except Exception as exc:  # noqa: BLE001 - report all attempted sources together.
-        errors.append(f"Public contribution calendar fetch failed: {exc}")
-
-    raise ContributionFetchError("; ".join(errors) or "No contribution data source succeeded")
-
-
-def parse_contribution_cells(markup: str) -> list[ContributionCell]:
-    parser = _ContributionHTMLParser()
+def parse_calendar(markup: str) -> dict[str, int]:
+    """ISO date -> contributions. Raises if any day has no count, so a markup change cannot pass as zeros."""
+    parser = _Calendar()
     parser.feed(markup)
-
-    if parser.td_cells:
-        return [
-            ContributionCell(
-                date=cell["date"],
-                level=cell["level"],
-                count=cell["count"],
-                col=cell["col"],
-                row=cell["row"],
-            )
-            for cell in sorted(parser.td_cells, key=lambda cell: (cell["col"], cell["row"]))
-        ]
-
-    if parser.rect_cells:
-        xs = sorted({cell["x"] for cell in parser.rect_cells})
-        ys = sorted({cell["y"] for cell in parser.rect_cells})
-        x_index = {x: i for i, x in enumerate(xs)}
-        y_index = {y: i for i, y in enumerate(ys)}
-        return [
-            ContributionCell(
-                date=cell["date"],
-                level=cell["level"],
-                count=cell["count"],
-                col=x_index[cell["x"]],
-                row=y_index[cell["y"]],
-            )
-            for cell in sorted(parser.rect_cells, key=lambda cell: (cell["x"], cell["y"]))
-        ]
-
-    return []
+    missing = set(parser.dates.values()) - set(parser.days)
+    if len(parser.days) < 2 or missing:
+        raise ValueError(f"contribution calendar not understood: {len(parser.days)} days read, {len(missing)} without a count")
+    return dict(sorted(parser.days.items()))
 
 
-def get_json(url: str, token: str | None = None) -> Any:
-    req = urllib.request.Request(url, headers=_headers(token=token))
-    with urllib.request.urlopen(req, timeout=30) as response:
-        return json.loads(response.read().decode("utf-8"))
+def fetch_calendar(username: str) -> dict[str, int]:
+    return parse_calendar(_get(CALENDAR.format(urllib.parse.quote(username))).decode("utf-8"))
 
 
-def owned_work_repos(username: str, repos: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        repo
-        for repo in repos
-        if not repo.get("fork") and repo.get("name", "").casefold() != username.casefold()
-    ]
+def bot_commits(repo: Path) -> Counter[str]:
+    """Refresh commits credited to a person, per day, in the time zone they were authored in (as GitHub counts them)."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, encoding="utf-8").stdout
+
+    if git("rev-parse", "--is-shallow-repository").strip() == "true":
+        raise RuntimeError("bot_commits needs the full history: check out with fetch-depth: 0")
+    log = (line.split("\t", 2) for line in git("log", "--date=short", "--format=%ad%x09%ae%x09%s").splitlines())
+    return Counter(day for day, email, subject in log if subject == BOT_SUBJECT and "[bot]" not in email)
 
 
-def _fetch_contributions_graphql(username: str, token: str) -> ContributionSnapshot:
-    query = """
-    query($login: String!) {
-      user(login: $login) {
-        contributionsCollection {
-          contributionCalendar {
-            totalContributions
-            weeks {
-              contributionDays {
-                date
-                contributionCount
-                contributionLevel
-                weekday
-              }
-            }
-          }
-        }
-      }
+def worked_days(calendar: dict[str, int], bot: Counter[str]) -> dict[str, int]:
+    """Contributions above each day's own threshold: what the bot alone put on the calendar that day."""
+    return {day: max(0, count - bot[day]) for day, count in calendar.items()}
+
+
+def fetch_profile(username: str, token: str | None = None) -> dict[str, Any]:
+    """Followers, and counts over public, non-fork repositories other than the profile README itself."""
+    user = urllib.parse.quote(username)
+    repos: list[dict[str, Any]] = []
+    while len(repos) % 100 == 0:
+        page = json.loads(_get(f"{API}/users/{user}/repos?type=owner&per_page=100&page={len(repos) // 100 + 1}", token))
+        repos += page
+        if not page:
+            break
+    own = [r for r in repos if not r["fork"] and r["name"].casefold() != username.casefold()]
+    return {
+        "followers": json.loads(_get(f"{API}/users/{user}", token))["followers"],
+        "repos": len(own),
+        "stars": sum(r["stargazers_count"] for r in own),
     }
-    """
-    req = urllib.request.Request(
-        GRAPHQL_URL,
-        data=json.dumps({"query": query, "variables": {"login": username}}).encode("utf-8"),
-        headers=_headers(token=token, content_type="application/json"),
-    )
-    with urllib.request.urlopen(req, timeout=30) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-
-    if payload.get("errors"):
-        raise ContributionFetchError(payload["errors"][0].get("message", "GraphQL returned errors"))
-
-    calendar = payload["data"]["user"]["contributionsCollection"]["contributionCalendar"]
-    cells: list[ContributionCell] = []
-    for col, week in enumerate(calendar["weeks"]):
-        for day in week["contributionDays"]:
-            cells.append(
-                ContributionCell(
-                    date=day["date"],
-                    level=LEVEL_MAP.get(day["contributionLevel"], 0),
-                    count=int(day["contributionCount"]),
-                    col=col,
-                    row=int(day["weekday"]),
-                )
-            )
-
-    if not cells:
-        raise ContributionFetchError("GraphQL returned no contribution cells")
-
-    return ContributionSnapshot(
-        cells=sorted(cells, key=lambda cell: (cell.col, cell.row)),
-        total=int(calendar.get("totalContributions") or sum(cell.count for cell in cells)),
-        source="graphql",
-    )
 
 
-def _fetch_public_contributions(username: str) -> ContributionSnapshot:
-    req = urllib.request.Request(
-        CONTRIB_URL.format(username=urllib.parse.quote(username)),
-        headers=_headers(accept="text/html"),
-    )
-    with urllib.request.urlopen(req, timeout=30) as response:
-        markup = response.read().decode("utf-8")
-
-    cells = parse_contribution_cells(markup)
-    if not cells:
-        raise ContributionFetchError("No contribution cells found in public calendar HTML")
-
-    return ContributionSnapshot(cells=cells, total=sum(cell.count for cell in cells), source="public-html")
-
-
-def _headers(
-    *,
-    token: str | None = None,
-    accept: str = "application/vnd.github+json",
-    content_type: str | None = None,
-) -> dict[str, str]:
-    headers = {
-        "Accept": accept,
-        "User-Agent": USER_AGENT,
-        "X-GitHub-Api-Version": API_VERSION,
-    }
-    clean_token = _clean_token(token)
-    if clean_token:
-        headers["Authorization"] = f"Bearer {clean_token}"
-    if content_type:
-        headers["Content-Type"] = content_type
-    return headers
-
-
-def _clean_token(token: str | None) -> str | None:
-    if token is None:
-        return None
-    token = token.strip()
-    return token or None
-
-
-def _parse_level(value: str) -> int:
-    if value.isdigit():
-        return max(0, min(4, int(value)))
-    return LEVEL_MAP.get(value, 0)
-
-
-def _parse_tooltip_count(text: str) -> int:
-    text = " ".join(text.split())
-    match = TOOLTIP_COUNT_RE.match(text)
-    if not match:
-        return 0
-    return int(match.group("count").replace(",", ""))
+def _get(url: str, token: str | None = None) -> bytes:
+    headers = AGENT | ({"Authorization": f"Bearer {token}"} if token else {})
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as response:
+        return response.read()
