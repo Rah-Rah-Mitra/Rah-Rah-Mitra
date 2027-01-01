@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://rahul-mitra.com/#world"><img src="assets/town.svg?v=e875423e54ff" width="100%" alt="Contribution town: a rotating 3D island where each date owns a plot. 6,382 contributions in the last year; 229 days have a building, and quiet days stay wild." /></a>
+  <a href="https://rahul-mitra.com/#world"><img src="assets/town.svg?v=e429fb4c28cc" width="100%" alt="Contribution town: a rotating 3D island where each date owns a plot. 6,385 contributions in the last year; 230 days have a building, and quiet days stay wild." /></a>
 </p>
 
 <p align="center">
-  <img src="assets/registry.svg?v=8d77a4094bda" width="100%" alt="6,382 contributions, 18 public projects, 2 stars, 6 followers. Tools: Rust, Tokio, Axum, SQLx, Rusqlite, Clap; Python, FastAPI, Pydantic, aiohttp, uv; OpenCV, Pillow, pypdfium2, ONNX, Ultralytics, Hailo; TypeScript, React, Vite, Tailwind, PostCSS; Jupyter, GeoPandas, NetworkX, Matplotlib, NumPy; Docker / Compose, Shell, PowerShell, PlatformIO, Arduino / C++." />
+  <img src="assets/registry.svg?v=673dc8edb197" width="100%" alt="6,385 contributions, 18 public projects, 2 stars, 6 followers. Tools: Rust, Tokio, Axum, SQLx, Rusqlite, Clap; Python, FastAPI, Pydantic, aiohttp, uv; OpenCV, Pillow, pypdfium2, ONNX, Ultralytics, Hailo; TypeScript, React, Vite, Tailwind, PostCSS; Jupyter, GeoPandas, NetworkX, Matplotlib, NumPy; Docker / Compose, Shell, PowerShell, PlatformIO, Arduino / C++." />
 </p>
 
 <p align="center"><sub>The town is one SVG with no scripts, regrown from my GitHub calendar. Tower plans from <a href="https://github.com/Rah-Rah-Mitra/Bonsai-Estate">Sample Town N5</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, simplified).</sub></p>
